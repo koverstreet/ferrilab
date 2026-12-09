@@ -1339,6 +1339,27 @@ where
 		self.last_one().map(|idx| len - 1 - idx).unwrap_or(len)
 	}
 
+	/// Tests if the bit at `index` is set to `1`.
+	///
+	/// Returns `false` when `index` is out of bounds, where `[index]` panics:
+	/// for an index from outside, under which a bit past the end is one that
+	/// isn't set.
+	///
+	/// ## Examples
+	///
+	/// ```rust
+	/// use bitvec::prelude::*;
+	///
+	/// let bits = bits![0, 1];
+	/// assert!(!bits.test(0));
+	/// assert!( bits.test(1));
+	/// assert!(!bits.test(2));
+	/// ```
+	#[inline]
+	pub fn test(&self, index: usize) -> bool {
+		self.get(index).is_some_and(|bit| *bit)
+	}
+
 	/// Tests if there is at least one bit set to `1` in the bit-slice.
 	///
 	/// Returns `false` when `self` is empty.
