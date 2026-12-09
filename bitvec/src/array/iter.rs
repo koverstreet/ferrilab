@@ -37,6 +37,39 @@ where
 	}
 }
 
+/// A bit-array with the bits at the indices `iter` yields set, and the rest
+/// clear: a set built from its members, as [`.iter_ones()`] lists them.
+///
+/// ## Panics
+///
+/// This panics if an index is past the array's bits.
+///
+/// ## Examples
+///
+/// ```rust
+/// use bitvec::prelude::*;
+///
+/// let bits: BitArr!(for 16, in u16) = [1, 7, 8].into_iter().collect();
+/// assert!(bits.iter_ones().eq([1, 7, 8]));
+/// ```
+///
+/// [`.iter_ones()`]: crate::slice::BitSlice::iter_ones
+impl<A, O> FromIterator<usize> for BitArray<A, O>
+where
+	A: BitViewSized,
+	O: BitOrder,
+{
+	#[inline]
+	fn from_iter<I>(iter: I) -> Self
+	where I: IntoIterator<Item = usize> {
+		let mut this = Self::ZERO;
+		for index in iter {
+			this.set(index, true);
+		}
+		this
+	}
+}
+
 /// [Original](https://doc.rust-lang.org/std/primitive.array.html#impl-IntoIterator-1)
 #[cfg(not(tarpaulin_include))]
 impl<'a, A, O> IntoIterator for &'a BitArray<A, O>
