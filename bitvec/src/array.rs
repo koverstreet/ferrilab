@@ -17,6 +17,8 @@ mod iter;
 mod ops;
 mod tests;
 mod traits;
+#[cfg(feature = "pin-init")]
+mod zeroable;
 
 pub use self::iter::IntoIter;
 

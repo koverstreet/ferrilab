@@ -64,6 +64,10 @@ zerocopy = [
 	"dep:zerocopy",
 	"dep:zerocopy-derive",
 ]
+# pin-init's `Zeroable` for `BitArray`, for structs `pin_init::zeroed()` builds.
+pin-init = [
+	"dep:pin-init",
+]
 
 [dependencies]
 radium = "1.0"
@@ -89,6 +93,15 @@ optional = true
 
 [dependencies.zerocopy-derive]
 version = "0.8"
+optional = true
+
+# The kernel's pin-init (Rust-for-Linux/pin-init): unreleased - crates.io has
+# only its legacy line, as pinned-init - so its main branch. A user with its
+# own pin-init dependency must name this same source, or it's a second crate.
+[dependencies.pin-init]
+git = "https://github.com/Rust-for-Linux/pin-init"
+branch = "main"
+default-features = false
 optional = true
 
 # Crates required when running the test suite.
