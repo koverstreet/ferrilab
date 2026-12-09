@@ -13,6 +13,7 @@ use crate::{
 };
 
 mod api;
+mod const_ops;
 mod iter;
 mod ops;
 mod tests;
@@ -64,8 +65,11 @@ where
 	/// assert_eq!(bits.len(), 64);
 	/// ```
 	#[inline]
-	pub fn new(data: A) -> Self {
-		Self { data, ..Self::ZERO }
+	pub const fn new(data: A) -> Self {
+		Self {
+			_ord: PhantomData,
+			data,
+		}
 	}
 
 	/// Removes the bit-array wrapper, returning the contained buffer.

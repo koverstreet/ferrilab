@@ -193,3 +193,49 @@ fn zerocopy_impl() {
 	);
 	assert_not_impl_any!(BitArray<[AtomicUsize; 2], Lsb0>: zerocopy::Immutable);
 }
+
+#[test]
+fn const_ops() {
+	macro_rules! check {
+		($t:ty, $o:ty) => {{
+			const A: BitArray<[$t; 2], $o> = BitArray::<[$t; 2], $o>::ZERO.with(0).with(3).with(13);
+			const B: BitArray<[$t; 2], $o> = BitArray::<[$t; 2], $o>::ZERO.with(3).with(9);
+
+			let mut a = BitArray::<[$t; 2], $o>::ZERO;
+			for i in [0, 3, 13] {
+				a.set(i, true);
+			}
+			let mut b = BitArray::<[$t; 2], $o>::ZERO;
+			for i in [3, 9] {
+				b.set(i, true);
+			}
+
+			assert_eq!(A, a);
+			assert_eq!(A.union(B), a | b);
+			assert_eq!(A.intersection(B), a & b);
+			assert_eq!(A.difference(B), a & !b);
+			assert_eq!(A.without(3), {
+				let mut c = a;
+				c.set(3, false);
+				c
+			});
+			for i in 0 .. 2 * <$t>::BITS as usize + 3 {
+				assert_eq!(A.test(i), a.as_bitslice().test(i), "bit {}", i);
+			}
+		}};
+	}
+
+	check!(u8, Lsb0);
+	check!(u8, Msb0);
+	check!(u16, Lsb0);
+	check!(u16, Msb0);
+	check!(u32, Lsb0);
+	check!(u32, Msb0);
+	check!(usize, Lsb0);
+	check!(usize, Msb0);
+	#[cfg(target_pointer_width = "64")]
+	{
+		check!(u64, Lsb0);
+		check!(u64, Msb0);
+	}
+}
