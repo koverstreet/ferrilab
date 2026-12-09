@@ -139,3 +139,7 @@ repository = "ferrilab/ferrilab"
 
 [badges.maintenance]
 status = "passively-maintained"
+
+# cargo-tarpaulin sets tarpaulin_include when it measures coverage.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(tarpaulin_include)"] }
