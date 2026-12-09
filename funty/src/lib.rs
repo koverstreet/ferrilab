@@ -1658,19 +1658,16 @@ impl_for!(Fundamental =>
 	u64 => |this| this != 0,
 	u128 => |this| this != 0,
 	usize => |this| this != 0,
-	f32 => |this: f32| (-Self::EPSILON ..= Self::EPSILON).contains(&this),
-	f64 => |this: f64| (-Self::EPSILON ..= Self::EPSILON).contains(&this),
 );
-impl_for!(Numeric => i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64);
+impl_for!(Numeric => i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize);
 impl_for!(Integral => i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize);
 impl_for!(Signed => i8, i16, i32, i64, i128, isize);
 impl_for!(Unsigned => u8, u16, u32, u64, u128, usize);
-impl_for!(Floating => f32 | u32, f64 | u64);
 
 impl_for!(Is8 => i8, u8);
 impl_for!(Is16 => i16, u16);
-impl_for!(Is32 => i32, u32, f32);
-impl_for!(Is64 => i64, u64, f64);
+impl_for!(Is32 => i32, u32);
+impl_for!(Is64 => i64, u64);
 impl_for!(Is128 => i128, u128);
 
 #[cfg(target_pointer_width = "16")]
@@ -1682,10 +1679,10 @@ impl_for!(Is32 => isize, usize);
 #[cfg(target_pointer_width = "64")]
 impl_for!(Is64 => isize, usize);
 
-impl_for!(AtLeast8 => i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64);
-impl_for!(AtLeast16 => i16, i32, i64, i128, u16, u32, u64, u128, f32, f64);
-impl_for!(AtLeast32 => i32, i64, i128, u32, u64, u128, f32, f64);
-impl_for!(AtLeast64 => i64, i128, u64, u128, f64);
+impl_for!(AtLeast8 => i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize);
+impl_for!(AtLeast16 => i16, i32, i64, i128, u16, u32, u64, u128);
+impl_for!(AtLeast32 => i32, i64, i128, u32, u64, u128);
+impl_for!(AtLeast64 => i64, i128, u64, u128);
 impl_for!(AtLeast128 => i128, u128);
 
 #[cfg(any(
@@ -1703,9 +1700,41 @@ impl_for!(AtLeast64 => isize, usize);
 
 impl_for!(AtMost8 => i8, u8);
 impl_for!(AtMost16 => i8, i16, u8, u16);
-impl_for!(AtMost32 => i8, i16, i32, u8, u16, u32, f32);
-impl_for!(AtMost64 => i8, i16, i32, i64, isize, u8, u16, u32, u64, usize, f32, f64);
-impl_for!(AtMost128 => i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64);
+impl_for!(AtMost32 => i8, i16, i32, u8, u16, u32);
+impl_for!(AtMost64 => i8, i16, i32, i64, isize, u8, u16, u32, u64, usize);
+impl_for!(AtMost128 => i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize);
+
+/* The floating-point types: their `Fundamental` and `Numeric` need their
+ * formatting and parsing, which `core` leaves out when it's built with
+ * `no_fp_fmt_parse` - as the Linux kernel's is. Such a build has no
+ * floating-point implementations here, and `Floating` has none. */
+#[cfg(not(no_fp_fmt_parse))]
+impl_for!(Fundamental =>
+	f32 => |this: f32| (-Self::EPSILON ..= Self::EPSILON).contains(&this),
+	f64 => |this: f64| (-Self::EPSILON ..= Self::EPSILON).contains(&this),
+);
+#[cfg(not(no_fp_fmt_parse))]
+impl_for!(Numeric => f32, f64);
+#[cfg(not(no_fp_fmt_parse))]
+impl_for!(Floating => f32 | u32, f64 | u64);
+#[cfg(not(no_fp_fmt_parse))]
+impl_for!(Is32 => f32);
+#[cfg(not(no_fp_fmt_parse))]
+impl_for!(Is64 => f64);
+#[cfg(not(no_fp_fmt_parse))]
+impl_for!(AtLeast8 => f32, f64);
+#[cfg(not(no_fp_fmt_parse))]
+impl_for!(AtLeast16 => f32, f64);
+#[cfg(not(no_fp_fmt_parse))]
+impl_for!(AtLeast32 => f32, f64);
+#[cfg(not(no_fp_fmt_parse))]
+impl_for!(AtLeast64 => f64);
+#[cfg(not(no_fp_fmt_parse))]
+impl_for!(AtMost32 => f32);
+#[cfg(not(no_fp_fmt_parse))]
+impl_for!(AtMost64 => f32, f64);
+#[cfg(not(no_fp_fmt_parse))]
+impl_for!(AtMost128 => f32, f64);
 
 #[cfg(target_pointer_width = "16")]
 impl_for!(AtMost16 => isize, usize);
