@@ -214,6 +214,7 @@ fn const_ops() {
 			assert_eq!(A.union(B), a | b);
 			assert_eq!(A.intersection(B), a & b);
 			assert_eq!(A.difference(B), a & !b);
+			assert_eq!(A.count_ones(), a.count_ones());
 			assert_eq!(A.without(3), {
 				let mut c = a;
 				c.set(3, false);

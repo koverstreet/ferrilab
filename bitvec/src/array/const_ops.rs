@@ -66,6 +66,17 @@ macro_rules! const_ops {
 				index / bits < N && self.data[index / bits] & $mask != 0
 			}
 
+			/// How many bits are set.
+			#[inline]
+			pub const fn count_ones(&self) -> usize {
+				let (mut w, mut n) = (0, 0);
+				while w < N {
+					n += self.data[w].count_ones() as usize;
+					w += 1;
+				}
+				n
+			}
+
 			/// The bits set in either.
 			#[inline]
 			pub const fn union(mut self, other: Self) -> Self {
