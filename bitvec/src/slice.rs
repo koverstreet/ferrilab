@@ -5,6 +5,7 @@ use alloc::vec::Vec;
 use core::{
 	marker::PhantomData,
 	ops::RangeBounds,
+	sync::atomic::Ordering,
 };
 
 use funty::Integral;
@@ -1733,6 +1734,78 @@ where
 	#[inline]
 	pub unsafe fn set_aliased_unchecked(&self, index: usize, value: bool) {
 		self.as_bitptr().add(index).freeze().frozen_write_bit(value);
+	}
+
+	/// Writes a new value into a single bit, using alias-safe operations with
+	/// the given memory ordering, and returns the bit's previous value.
+	///
+	/// This is equivalent to [`.replace()`], except that it does not require
+	/// an `&mut` reference. Unlike [`.set_aliased()`], which is always
+	/// `Relaxed`, the read-modify-write is performed with `order`, so a bit
+	/// that threads race to change can also order the memory accesses around
+	/// it, as C's `test_and_set_bit()` does. Storage that is not atomic
+	/// ignores `order`.
+	///
+	/// ## Parameters
+	///
+	/// - `&self`: This method only exists on bit-slices with alias-safe
+	///   storage, and so does not require exclusive access.
+	/// - `index`: The bit index to set. It must be in `0 .. self.len()`.
+	/// - `value`: The new bit-value to write into the bit at `index`.
+	/// - `order`: The memory ordering of the read-modify-write.
+	///
+	/// ## Returns
+	///
+	/// The bit's value before the write.
+	///
+	/// ## Panics
+	///
+	/// This panics if `index` is out of bounds.
+	///
+	/// ## Examples
+	///
+	/// ```rust
+	/// use bitvec::prelude::*;
+	/// use core::sync::atomic::{AtomicU8, Ordering};
+	///
+	/// let data = AtomicU8::new(0);
+	/// let bits = data.view_bits::<Lsb0>();
+	/// assert!(!bits.replace_aliased(1, true, Ordering::SeqCst));
+	/// assert!(bits.replace_aliased(1, true, Ordering::SeqCst));
+	/// assert_eq!(data.load(Ordering::Relaxed), 2);
+	/// ```
+	///
+	/// [`.replace()`]: Self::replace
+	/// [`.set_aliased()`]: Self::set_aliased
+	#[inline]
+	pub fn replace_aliased(
+		&self,
+		index: usize,
+		value: bool,
+		order: Ordering,
+	) -> bool {
+		self.assert_in_bounds(index, 0 .. self.len());
+		unsafe { self.replace_aliased_unchecked(index, value, order) }
+	}
+
+	/// [`.replace_aliased()`] without bounds checking.
+	///
+	/// ## Safety
+	///
+	/// The caller must ensure that `index` is not out of bounds.
+	///
+	/// [`.replace_aliased()`]: Self::replace_aliased
+	#[inline]
+	pub unsafe fn replace_aliased_unchecked(
+		&self,
+		index: usize,
+		value: bool,
+		order: Ordering,
+	) -> bool {
+		self.as_bitptr()
+			.add(index)
+			.freeze()
+			.frozen_write_bit_ordered(value, order)
 	}
 }
 

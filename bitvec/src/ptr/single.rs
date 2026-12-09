@@ -17,6 +17,7 @@ use core::{
 	},
 	marker::PhantomData,
 	ptr,
+	sync::atomic::Ordering,
 };
 
 use tap::{
@@ -1202,6 +1203,18 @@ where
 	pub(crate) unsafe fn frozen_write_bit(self, value: bool) -> bool {
 		(*self.ptr.cast::<T::Access>().to_const())
 			.write_bit::<O>(self.bit, value)
+	}
+
+	/// [`frozen_write_bit`], its read-modify-write performed with `order`.
+	///
+	/// [`frozen_write_bit`]: Self::frozen_write_bit
+	pub(crate) unsafe fn frozen_write_bit_ordered(
+		self,
+		value: bool,
+		order: Ordering,
+	) -> bool {
+		(*self.ptr.cast::<T::Access>().to_const())
+			.write_bit_ordered::<O>(self.bit, value, order)
 	}
 }
 

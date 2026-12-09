@@ -125,13 +125,34 @@ where <Self as Radium>::Item: BitRegister
 	#[inline]
 	fn write_bit<O>(&self, index: BitIdx<Self::Item>, value: bool) -> bool
 	where O: BitOrder {
+		self.write_bit_ordered::<O>(index, value, Ordering::Relaxed)
+	}
+
+	/// Writes a value to one bit in a memory element, with a memory ordering,
+	/// returning the previous value.
+	///
+	/// This is [`write_bit`] for callers whose bit is a synchronization point:
+	/// the read-modify-write is performed with `order`. Stores that are not
+	/// atomic ignore it, as [`Radium`] does.
+	///
+	/// [`write_bit`]: Self::write_bit
+	#[inline]
+	fn write_bit_ordered<O>(
+		&self,
+		index: BitIdx<Self::Item>,
+		value: bool,
+		order: Ordering,
+	) -> bool
+	where
+		O: BitOrder,
+	{
 		let select = index.select::<O>().into_inner();
 		select
 			& if value {
-				self.fetch_or(select, Ordering::Relaxed)
+				self.fetch_or(select, order)
 			}
 			else {
-				self.fetch_and(!select, Ordering::Relaxed)
+				self.fetch_and(!select, order)
 			} != <Self::Item>::ZERO
 	}
 
