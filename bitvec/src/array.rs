@@ -22,6 +22,12 @@ pub use self::iter::IntoIter;
 
 #[repr(transparent)]
 #[doc = include_str!("../doc/array/BitArray.md")]
+#[cfg_attr(feature = "zerocopy", derive(
+	zerocopy_derive::FromBytes,
+	zerocopy_derive::IntoBytes,
+	zerocopy_derive::Immutable,
+	zerocopy_derive::KnownLayout,
+))]
 pub struct BitArray<A = [usize; 1], O = Lsb0>
 where
 	A: BitViewSized,

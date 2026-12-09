@@ -58,6 +58,12 @@ testing = [
 ]
 verbose = [
 ]
+# zerocopy's traits for `BitArray`: what a struct holding one needs to derive
+# them itself.
+zerocopy = [
+	"dep:zerocopy",
+	"dep:zerocopy-derive",
+]
 
 [dependencies]
 radium = "1.0"
@@ -75,6 +81,15 @@ version = "1"
 [dependencies.wyz]
 version = "0.5"
 default-features = false
+
+[dependencies.zerocopy]
+version = "0.8"
+default-features = false
+optional = true
+
+[dependencies.zerocopy-derive]
+version = "0.8"
+optional = true
 
 # Crates required when running the test suite.
 [dev-dependencies]

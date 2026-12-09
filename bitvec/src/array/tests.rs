@@ -173,3 +173,23 @@ mod format {
 		);
 	}
 }
+
+#[test]
+#[cfg(feature = "zerocopy")]
+fn zerocopy_impl() {
+	use core::sync::atomic::AtomicUsize;
+
+	assert_impl_all!(BitArray<[u16; 1], Lsb0>:
+		zerocopy::FromZeros,
+		zerocopy::FromBytes,
+		zerocopy::IntoBytes,
+		zerocopy::Immutable,
+		zerocopy::KnownLayout,
+	);
+	assert_impl_all!(BitArray<[AtomicUsize; 2], Lsb0>:
+		zerocopy::FromZeros,
+		zerocopy::FromBytes,
+		zerocopy::IntoBytes,
+	);
+	assert_not_impl_any!(BitArray<[AtomicUsize; 2], Lsb0>: zerocopy::Immutable);
+}
