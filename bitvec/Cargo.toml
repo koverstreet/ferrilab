@@ -86,19 +86,23 @@ version = "1"
 version = "0.5"
 default-features = false
 
-[dependencies.zerocopy]
+# A user that supplies the crate itself, by --extern - a kernel module, the
+# kernel's - sets cfg(zerocopy_extern), or cfg(pin_init_extern) below: the
+# feature then brings no dependency, which would be a second crate of the
+# name, and rustc can't tell which one is meant.
+[target.'cfg(not(zerocopy_extern))'.dependencies.zerocopy]
 version = "0.8"
 default-features = false
 optional = true
 
-[dependencies.zerocopy-derive]
+[target.'cfg(not(zerocopy_extern))'.dependencies.zerocopy-derive]
 version = "0.8"
 optional = true
 
 # The kernel's pin-init (Rust-for-Linux/pin-init): unreleased - crates.io has
 # only its legacy line, as pinned-init - so its main branch. A user with its
 # own pin-init dependency must name this same source, or it's a second crate.
-[dependencies.pin-init]
+[target.'cfg(not(pin_init_extern))'.dependencies.pin-init]
 git = "https://github.com/Rust-for-Linux/pin-init"
 branch = "main"
 default-features = false
