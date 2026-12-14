@@ -9,7 +9,11 @@ use crate::{
 		Lsb0,
 	},
 	slice::BitSlice,
-	view::BitViewSized,
+	store::BitStore,
+	view::{
+		BitView,
+		BitViewSized,
+	},
 };
 
 mod api;
@@ -21,7 +25,11 @@ mod traits;
 #[cfg(feature = "pin-init")]
 mod zeroable;
 
-pub use self::iter::IntoIter;
+pub use self::iter::{
+	IntoIter,
+	IterOnes,
+	Ones,
+};
 
 #[repr(transparent)]
 #[doc = include_str!("../doc/array/BitArray.md")]
@@ -128,3 +136,6 @@ where
 		mem::bits_of::<A>() == 0
 	}
 }
+
+/// A bit-array's memory element, as its integer.
+type Mem<A> = <<A as BitView>::Store as BitStore>::Mem;

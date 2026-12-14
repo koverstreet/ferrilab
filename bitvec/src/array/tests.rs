@@ -240,3 +240,72 @@ fn const_ops() {
 		check!(u64, Msb0);
 	}
 }
+
+/// A bit-array's own `iter_ones` from the front, the back and both
+/// alternately, against the bit-slice's.
+macro_rules! array_iter_ones {
+	($($name:ident: $t:ty, $o:ty);+ $(;)?) => { $(
+		#[test]
+		fn $name() {
+			fn check<const N: usize>() {
+				for density in [0, 1, 3, 6] {
+					let mut words = [0 as $t; N];
+					for w in &mut words {
+						*w = rand::random::<$t>();
+						for _ in 0 .. density {
+							*w &= rand::random::<$t>();
+						}
+					}
+					let bits = BitArray::<[$t; N], $o>::new(words);
+					let want = bits.as_bitslice().iter_ones().collect::<Vec<_>>();
+
+					for b in [bits, !bits] {
+						let s = b.as_bitslice();
+						assert_eq!(b.first_one(), s.first_one());
+						assert_eq!(b.last_one(), s.last_one());
+					}
+
+					assert_eq!(bits.iter_ones().collect::<Vec<_>>(), want);
+					assert_eq!(bits.iter_ones().len(), want.len());
+
+					let mut back = bits.iter_ones().rev().collect::<Vec<_>>();
+					back.reverse();
+					assert_eq!(back, want);
+
+					let mut ones = bits.iter_ones();
+					let (mut front, mut rear) = (Vec::new(), Vec::new());
+					loop {
+						match ones.next() {
+							Some(i) => front.push(i),
+							None => break,
+						}
+						match ones.next_back() {
+							Some(i) => rear.push(i),
+							None => break,
+						}
+					}
+					assert_eq!(ones.next(), None);
+					assert_eq!(ones.next_back(), None);
+					rear.reverse();
+					front.extend(rear);
+					assert_eq!(front, want);
+				}
+			}
+			for _ in 0 .. 16 {
+				check::<1>();
+				check::<2>();
+				check::<3>();
+			}
+		}
+	)+ };
+}
+
+array_iter_ones! {
+	array_iter_ones_u8_lsb0: u8, Lsb0;
+	array_iter_ones_u8_msb0: u8, Msb0;
+	array_iter_ones_u16_lsb0: u16, Lsb0;
+	array_iter_ones_u32_lsb0: u32, Lsb0;
+	array_iter_ones_u32_msb0: u32, Msb0;
+	array_iter_ones_u64_lsb0: u64, Lsb0;
+	array_iter_ones_u64_msb0: u64, Msb0;
+}

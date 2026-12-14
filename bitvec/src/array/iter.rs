@@ -13,12 +13,22 @@ use core::{
 use tap::Pipe;
 use wyz::comu::Const;
 
-use super::BitArray;
+use funty::Integral;
+
+use super::{
+	BitArray,
+	Mem,
+};
 use crate::{
 	mem,
-	order::BitOrder,
+	order::{
+		BitOrder,
+		Lsb0,
+		Msb0,
+	},
 	ptr::BitPtr,
 	slice::BitSlice,
+	store::BitStore,
 	view::BitViewSized,
 };
 
@@ -258,4 +268,162 @@ where
 	A: BitViewSized,
 	O: BitOrder,
 {
+}
+
+/// The indices of a bit-array's set bits, from [`BitArray::iter_ones()`]: a
+/// copy of its elements, each bit cleared as it is yielded. Each step is a
+/// count of the zeros in the first (or last) element with any bit left, as a
+/// set's members are found in C - no bit-slice, and no domain.
+pub struct IterOnes<A, O>
+where
+	A: BitViewSized,
+	O: BitOrder,
+{
+	bits:  BitArray<A, O>,
+	/// The elements of `bits` that may still have bits set.
+	alive: Range<usize>,
+}
+
+/// A bit-array's [`.iter_ones()`], for code that has a bit-array without
+/// knowing which: through `Deref`, it would get the bit-slice's.
+///
+/// [`.iter_ones()`]: BitArray::iter_ones
+pub trait Ones {
+	/// The iterator, an element at a time.
+	type Iter: DoubleEndedIterator<Item = usize> + ExactSizeIterator;
+
+	/// Iterates over the indices of the set bits.
+	fn iter_ones(&self) -> Self::Iter;
+}
+
+/// `IterOnes` for the orderings whose bit numbers are counts of zeros: where
+/// in element `$v` its first and last set bits are, and the index of the bit
+/// at position `$p`.
+macro_rules! iter_ones {
+	($($o:ty => |$v:ident| $first:expr, $last:expr, |$p:ident| $index:expr);+ $(;)?) => { $(
+		impl<A> BitArray<A, $o>
+		where A: BitViewSized
+		{
+			/// Iterates over the indices of the set bits, an element at a time.
+			///
+			/// The bit-slice's [`.iter_ones()`] for a bit-array: the same
+			/// indices, without its bit-slice.
+			///
+			/// ## Examples
+			///
+			/// ```rust
+			/// use bitvec::prelude::*;
+			///
+			#[doc = concat!("let bits = bitarr![u16, ", stringify!($o), "; 0, 1, 0, 0, 1];")]
+			/// assert!(bits.iter_ones().eq([1, 4]));
+			/// assert!(bits.iter_ones().rev().eq([4, 1]));
+			/// ```
+			///
+			/// [`.iter_ones()`]: crate::slice::BitSlice::iter_ones
+			#[inline]
+			pub fn iter_ones(&self) -> IterOnes<A, $o> {
+				IterOnes {
+					bits:  self.clone(),
+					alive: 0 .. self.as_raw_slice().len(),
+				}
+			}
+
+			/// The index of the first set bit, as [`.iter_ones()`] finds it.
+			///
+			/// [`.iter_ones()`]: Self::iter_ones
+			#[inline]
+			pub fn first_one(&self) -> Option<usize> {
+				self.iter_ones().next()
+			}
+
+			/// The index of the last set bit, as [`.iter_ones()`] finds it.
+			///
+			/// [`.iter_ones()`]: Self::iter_ones
+			#[inline]
+			pub fn last_one(&self) -> Option<usize> {
+				self.iter_ones().next_back()
+			}
+		}
+
+		impl<A> Ones for BitArray<A, $o>
+		where A: BitViewSized
+		{
+			type Iter = IterOnes<A, $o>;
+
+			#[inline]
+			fn iter_ones(&self) -> IterOnes<A, $o> {
+				BitArray::<A, $o>::iter_ones(self)
+			}
+		}
+
+		impl<A> Iterator for IterOnes<A, $o>
+		where A: BitViewSized
+		{
+			type Item = usize;
+
+			#[inline]
+			fn next(&mut self) -> Option<usize> {
+				while let Some(i) = self.alive.clone().next() {
+					let elem = &mut self.bits.as_raw_mut_slice()[i];
+					let $v = elem.load_value();
+					if $v != <Mem<A> as Integral>::ZERO {
+						let $p = $first;
+						elem.store_value($v & !(<Mem<A> as Integral>::ONE << $p));
+						return Some(i * mem::bits_of::<Mem<A>>() + $index as usize);
+					}
+					self.alive.start += 1;
+				}
+				None
+			}
+
+			#[inline]
+			fn size_hint(&self) -> (usize, Option<usize>) {
+				let len = self.len();
+				(len, Some(len))
+			}
+		}
+
+		impl<A> DoubleEndedIterator for IterOnes<A, $o>
+		where A: BitViewSized
+		{
+			#[inline]
+			fn next_back(&mut self) -> Option<usize> {
+				while let Some(i) = self.alive.clone().next_back() {
+					let elem = &mut self.bits.as_raw_mut_slice()[i];
+					let $v = elem.load_value();
+					if $v != <Mem<A> as Integral>::ZERO {
+						let $p = $last;
+						elem.store_value($v & !(<Mem<A> as Integral>::ONE << $p));
+						return Some(i * mem::bits_of::<Mem<A>>() + $index as usize);
+					}
+					self.alive.end -= 1;
+				}
+				None
+			}
+		}
+
+		impl<A> ExactSizeIterator for IterOnes<A, $o>
+		where A: BitViewSized
+		{
+			#[inline]
+			fn len(&self) -> usize {
+				self.bits.as_raw_slice()[self.alive.clone()]
+					.iter()
+					.map(|e| e.load_value().count_ones() as usize)
+					.sum()
+			}
+		}
+
+		impl<A> FusedIterator for IterOnes<A, $o>
+		where A: BitViewSized
+		{
+		}
+	)+ };
+}
+
+iter_ones! {
+	Lsb0 => |v| v.trailing_zeros(), <Mem<A> as Integral>::BITS - 1 - v.leading_zeros(),
+		|p| p;
+	Msb0 => |v| <Mem<A> as Integral>::BITS - 1 - v.leading_zeros(), v.trailing_zeros(),
+		|p| <Mem<A> as Integral>::BITS - 1 - p;
 }
