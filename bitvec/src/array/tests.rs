@@ -261,9 +261,15 @@ macro_rules! array_iter_ones {
 
 					for b in [bits, !bits] {
 						let s = b.as_bitslice();
+						assert_eq!(b.any(), s.any());
+						assert_eq!(b.all(), s.all());
+						assert_eq!(b.not_any(), s.not_any());
+						assert_eq!(b.not_all(), s.not_all());
 						assert_eq!(b.first_one(), s.first_one());
 						assert_eq!(b.last_one(), s.last_one());
 					}
+					let full = BitArray::<[$t; N], $o>::new([!0; N]);
+					assert!(full.all() && !full.not_all() && full.any());
 
 					assert_eq!(bits.iter_ones().collect::<Vec<_>>(), want);
 					assert_eq!(bits.iter_ones().len(), want.len());

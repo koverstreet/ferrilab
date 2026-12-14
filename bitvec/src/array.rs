@@ -2,6 +2,8 @@
 
 use core::marker::PhantomData;
 
+use funty::Integral;
+
 use crate::{
 	mem,
 	order::{
@@ -134,6 +136,43 @@ where
 	#[inline]
 	pub fn is_empty(&self) -> bool {
 		mem::bits_of::<A>() == 0
+	}
+
+	/// Tests whether any bit is set: the bit-slice's [`.any()`], a memory
+	/// element at a time - a bit-array's elements are all whole.
+	///
+	/// [`.any()`]: crate::slice::BitSlice::any
+	#[inline]
+	pub fn any(&self) -> bool {
+		self.as_raw_slice()
+			.iter()
+			.any(|e| e.load_value() != <Mem<A> as Integral>::ZERO)
+	}
+
+	/// Tests whether every bit is set, as [`.any()`] does.
+	///
+	/// [`.any()`]: Self::any
+	#[inline]
+	pub fn all(&self) -> bool {
+		self.as_raw_slice()
+			.iter()
+			.all(|e| e.load_value() == !<Mem<A> as Integral>::ZERO)
+	}
+
+	/// Tests whether no bit is set, as [`.any()`] does.
+	///
+	/// [`.any()`]: Self::any
+	#[inline]
+	pub fn not_any(&self) -> bool {
+		!self.any()
+	}
+
+	/// Tests whether some bit is clear, as [`.any()`] does.
+	///
+	/// [`.any()`]: Self::any
+	#[inline]
+	pub fn not_all(&self) -> bool {
+		!self.all()
 	}
 }
 
