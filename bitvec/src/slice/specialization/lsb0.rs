@@ -64,15 +64,6 @@ where T: BitStore
 		}
 	}
 
-	/// Accelerates equality checking with batch loads.
-	pub(crate) fn sp_eq(&self, other: &Self) -> bool {
-		self.len() == other.len()
-			&& self
-				.chunks(WORD_BITS)
-				.zip(other.chunks(WORD_BITS))
-				.all(|(a, b)| a.load_le::<usize>() == b.load_le::<usize>())
-	}
-
 	/// Seeks the index of the first `1` bit in the bit-slice.
 	pub(crate) fn sp_first_one(&self) -> Option<usize> {
 		let mut accum = 0;

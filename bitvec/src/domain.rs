@@ -374,6 +374,7 @@ where
 	/// ## Returns
 	///
 	/// A `Domain` description of the raw memory governed by `bits`.
+	#[inline]
 	pub(crate) fn new(bits: Reference<'a, M, BitSlice<T, O>>) -> Self
 	where BitSpan<M, T, O>: From<Reference<'a, M, BitSlice<T, O>>> {
 		let bitspan = bits.conv::<BitSpan<M, T, O>>();
@@ -381,15 +382,18 @@ where
 			(bitspan.head(), bitspan.elements(), bitspan.tail());
 		let base = bitspan.address();
 		let (min, max) = (BitIdx::<T::Mem>::MIN, BitEnd::<T::Mem>::MAX);
-		let ctor = match (head, elts, tail) {
-			| (_, 0, _) => Self::empty,
-			| (h, _, t) if h == min && t == max => Self::spanning,
-			| (_, _, t) if t == max => Self::partial_head,
-			| (h, ..) if h == min => Self::partial_tail,
-			| (_, 1, _) => Self::minor,
-			| _ => Self::major,
-		};
-		ctor(base, elts, head, tail)
+		//  Each constructor is called directly: chosen as a function pointer,
+		//  they were called through it, and never inlined.
+		match (head, elts, tail) {
+			| (_, 0, _) => Self::empty(base, elts, head, tail),
+			| (h, _, t) if h == min && t == max => {
+				Self::spanning(base, elts, head, tail)
+			},
+			| (_, _, t) if t == max => Self::partial_head(base, elts, head, tail),
+			| (h, ..) if h == min => Self::partial_tail(base, elts, head, tail),
+			| (_, 1, _) => Self::minor(base, elts, head, tail),
+			| _ => Self::major(base, elts, head, tail),
+		}
 	}
 
 	/// Produces the canonical empty `Domain`.

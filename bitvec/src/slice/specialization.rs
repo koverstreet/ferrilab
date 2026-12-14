@@ -1,5 +1,10 @@
 #![doc = include_str!("../../doc/slice/specialization.md")]
 
+use core::{
+	iter,
+	ops::Range,
+};
+
 use funty::Integral;
 
 use super::BitSlice;
@@ -100,6 +105,7 @@ where
 	/// is one operation, the partial ones under their masks. Where they don't,
 	/// `that` is loaded an element's width at a time against `self`'s
 	/// elements.
+	#[inline]
 	pub(crate) fn sp_bitop_assign(
 		&mut self,
 		that: &Self,
@@ -112,27 +118,36 @@ where
 		if this.as_bitspan().head() == that.as_bitspan().head() {
 			bitop_same_domain(this, that, &op);
 		}
-		else if let (Some(this), Some(that)) =
-			(this.coerce_mut::<T, Lsb0>(), that.coerce::<T, Lsb0>())
+		else {
+			this.sp_bitop_shifted(that, &op);
+		}
+
+		map_domain(&mut self[n ..], |v| op(v, <T::Mem as Integral>::ZERO));
+	}
+
+	/// `sp_bitop_assign()` where the two start at different bits of their
+	/// elements. Out of line, so the common case inlines alone.
+	#[inline(never)]
+	fn sp_bitop_shifted(&mut self, that: &Self, op: &impl Fn(T::Mem, T::Mem) -> T::Mem) {
+		if let (Some(this), Some(that)) =
+			(self.coerce_mut::<T, Lsb0>(), that.coerce::<T, Lsb0>())
 		{
-			bitop_shifted(this, that, &op, Endian::Little);
+			bitop_shifted(this, that, op, Endian::Little);
 		}
 		else if let (Some(this), Some(that)) =
-			(this.coerce_mut::<T, Msb0>(), that.coerce::<T, Msb0>())
+			(self.coerce_mut::<T, Msb0>(), that.coerce::<T, Msb0>())
 		{
-			bitop_shifted(this, that, &op, Endian::Big);
+			bitop_shifted(this, that, op, Endian::Big);
 		}
 		else {
 			let (zero, one) = (<T::Mem as Integral>::ZERO, <T::Mem as Integral>::ONE);
 			let bit = |b: bool| if b { one } else { zero };
-			for (a, b) in this.as_mut_bitptr_range().zip(that.as_bitptr_range()) {
+			for (a, b) in self.as_mut_bitptr_range().zip(that.as_bitptr_range()) {
 				unsafe {
 					a.write(op(bit(a.read()), bit(b.read())) != zero);
 				}
 			}
 		}
-
-		map_domain(&mut self[n ..], |v| op(v, <T::Mem as Integral>::ZERO));
 	}
 }
 
@@ -191,19 +206,13 @@ fn bitop_shifted<T, O>(
 		Endian::Little => s.load_le::<T::Mem>(),
 		Endian::Big => s.load_be::<T::Mem>(),
 	};
-	let bits = mem::bits_of::<T::Mem>();
-	let len = this.len();
-	let mut start = 0;
-	let mut end = (bits - this.as_bitspan().head().into_inner() as usize).min(len);
-	while start < len {
-		let v = op(load(&this[start .. end]), load(&that[start .. end]));
-		let piece = &mut this[start .. end];
+	for r in element_pieces(this) {
+		let v = op(load(&this[r.clone()]), load(&that[r.clone()]));
+		let piece = &mut this[r];
 		match endian {
 			Endian::Little => piece.store_le(v),
 			Endian::Big => piece.store_be(v),
 		}
-		start = end;
-		end = (end + bits).min(len);
 	}
 }
 
@@ -229,5 +238,121 @@ where
 				e.store_value(f(e.load_value()));
 			}
 		},
+	}
+}
+
+impl<T, O> BitSlice<T, O>
+where
+	T: BitStore,
+	O: BitOrder,
+{
+	/// Tests two bit-slices for equality, a memory element at a time: the
+	/// elements themselves where both start at the same bit of one, as
+	/// `sp_bitop_assign` has it.
+	#[inline]
+	pub(crate) fn sp_eq(&self, that: &Self) -> bool {
+		if self.len() != that.len() {
+			return false;
+		}
+
+		if self.as_bitspan().head() != that.as_bitspan().head() {
+			return self.sp_eq_shifted(that);
+		}
+
+		match (self.domain(), that.domain()) {
+			(Domain::Enclave(a), Domain::Enclave(b)) => {
+				a.load_value() == b.load_value()
+			},
+			(
+				Domain::Region { head: ah, body: ab, tail: at },
+				Domain::Region { head: bh, body: bb, tail: bt },
+			) => {
+				ah.map(|e| e.load_value()) == bh.map(|e| e.load_value())
+					&& ab.iter().map(BitStore::load_value)
+						.eq(bb.iter().map(BitStore::load_value))
+					&& at.map(|e| e.load_value()) == bt.map(|e| e.load_value())
+			},
+			_ => unreachable!("the same head and length make the same domain"),
+		}
+	}
+
+	/// `sp_eq()` where the two start at different bits of their elements:
+	/// each element of one against the bits of the other it spans. Out of
+	/// line, so the common case inlines alone.
+	#[inline(never)]
+	fn sp_eq_shifted(&self, that: &Self) -> bool {
+		if let (Some(this), Some(that)) =
+			(self.coerce::<T, Lsb0>(), that.coerce::<T, Lsb0>())
+		{
+			element_pieces(this).all(|r| {
+				this[r.clone()].load_le::<T::Mem>() == that[r].load_le::<T::Mem>()
+			})
+		}
+		else if let (Some(this), Some(that)) =
+			(self.coerce::<T, Msb0>(), that.coerce::<T, Msb0>())
+		{
+			element_pieces(this).all(|r| {
+				this[r.clone()].load_be::<T::Mem>() == that[r].load_be::<T::Mem>()
+			})
+		}
+		else {
+			self.iter().by_vals().eq(that.iter().by_vals())
+		}
+	}
+}
+
+/// The ranges of `bits` that each lie in one of its elements: to the end of
+/// the head's, then an element's width at a time.
+fn element_pieces<T, O>(bits: &BitSlice<T, O>) -> impl Iterator<Item = Range<usize>>
+where
+	T: BitStore,
+	O: BitOrder,
+{
+	let width = mem::bits_of::<T::Mem>();
+	let len = bits.len();
+	let first = (width - bits.as_bitspan().head().into_inner() as usize).min(len);
+	iter::successors(Some(0 .. first), move |r| {
+		(r.end < len).then(|| r.end .. (r.end + width).min(len))
+	})
+	.filter(|r| !r.is_empty())
+}
+
+impl<T, O> BitSlice<T, O>
+where
+	T: BitStore,
+	O: BitOrder,
+{
+	/// Swaps two bit-slices of the same length that start at the same bit of
+	/// an element: their domains have the same shape, so a memory element at
+	/// a time, the partial ones under their masks.
+	pub(crate) fn sp_swap_same_domain(&mut self, that: &mut Self) {
+		match (self.domain_mut(), that.domain_mut()) {
+			(Domain::Enclave(mut a), Domain::Enclave(mut b)) => {
+				let v = a.load_value();
+				a.store_value(b.load_value());
+				b.store_value(v);
+			},
+			(
+				Domain::Region { head: ah, body: ab, tail: at },
+				Domain::Region { head: bh, body: bb, tail: bt },
+			) => {
+				if let (Some(mut a), Some(mut b)) = (ah, bh) {
+					let v = a.load_value();
+					a.store_value(b.load_value());
+					b.store_value(v);
+				}
+				for (a, b) in ab.iter_mut().zip(bb.iter_mut()) {
+					let v = a.load_value();
+					a.store_value(b.load_value());
+					b.store_value(v);
+				}
+				if let (Some(mut a), Some(mut b)) = (at, bt) {
+					let v = a.load_value();
+					a.store_value(b.load_value());
+					b.store_value(v);
+				}
+			},
+			_ => unreachable!("the same head and length make the same domain"),
+		}
 	}
 }

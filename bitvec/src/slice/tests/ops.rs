@@ -191,3 +191,45 @@ fn bitarray_bitops() {
 	z |= y.as_bitslice();
 	assert_eq!(z.into_inner(), [a[0] | b[0], a[1] | b[1]]);
 }
+
+/// Equality and swap, every head offset on both sides, against a bit at a
+/// time.
+macro_rules! eq_swap_exhaustive {
+	($($name:ident: $t:ty, $o:ty);+ $(;)?) => { $(
+		#[test]
+		fn $name() {
+			let bits = <$t>::BITS as usize;
+			for _ in 0 .. 4 {
+				let (a, b) = (random::<[$t; 4]>(), random::<[$t; 4]>());
+				for ah in 0 .. bits {
+					for bh in 0 .. bits {
+						for len in [0, 1, bits - 1, bits, bits + 1, 2 * bits + 3] {
+							let x = &a.view_bits::<$o>()[ah .. ah + len];
+							let y = &b.view_bits::<$o>()[bh .. bh + len];
+							assert_eq!(x == y, x.iter().by_vals().eq(y.iter().by_vals()));
+
+							let mut c = a;
+							c.view_bits_mut::<$o>()[bh .. bh + len]
+								.copy_from_bitslice(&a.view_bits::<$o>()[ah .. ah + len]);
+							assert!(c.view_bits::<$o>()[bh .. bh + len] == a.view_bits::<$o>()[ah .. ah + len]);
+
+							let (mut p, mut q) = (a, b);
+							p.view_bits_mut::<$o>()[ah .. ah + len]
+								.swap_with_bitslice(&mut q.view_bits_mut::<$o>()[bh .. bh + len]);
+							assert!(p.view_bits::<$o>()[ah .. ah + len] == b.view_bits::<$o>()[bh .. bh + len]);
+							assert!(q.view_bits::<$o>()[bh .. bh + len] == a.view_bits::<$o>()[ah .. ah + len]);
+							assert_eq!(p.view_bits::<$o>()[.. ah], a.view_bits::<$o>()[.. ah]);
+						}
+					}
+				}
+			}
+		}
+	)+ };
+}
+
+eq_swap_exhaustive! {
+	eq_swap_u8_lsb0: u8, Lsb0;
+	eq_swap_u8_msb0: u8, Msb0;
+	eq_swap_u32_lsb0: u32, Lsb0;
+	eq_swap_u64_lsb0: u64, Lsb0;
+}

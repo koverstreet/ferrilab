@@ -700,6 +700,11 @@ where
 			"swapping between bit-slices requires equal lengths",
 		);
 
+		if let Some(that) = other.coerce_mut::<T, O>() {
+			if self.as_bitspan().head() == that.as_bitspan().head() {
+				return self.sp_swap_same_domain(that);
+			}
+		}
 		if let (Some(this), Some(that)) =
 			(self.coerce_mut::<T, Lsb0>(), other.coerce_mut::<T, Lsb0>())
 		{

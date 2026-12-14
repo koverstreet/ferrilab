@@ -31,11 +31,7 @@ use crate::vec::BitVec;
 use crate::{
 	domain::Domain,
 	mem,
-	order::{
-		BitOrder,
-		Lsb0,
-		Msb0,
-	},
+	order::BitOrder,
 	store::BitStore,
 	view::BitView,
 };
@@ -103,15 +99,8 @@ where
 {
 	#[inline]
 	fn eq(&self, rhs: &BitSlice<T2, O2>) -> bool {
-		if let (Some(this), Some(that)) =
-			(self.coerce::<T1, Lsb0>(), rhs.coerce::<T1, Lsb0>())
-		{
-			this.sp_eq(that)
-		}
-		else if let (Some(this), Some(that)) =
-			(self.coerce::<T1, Msb0>(), rhs.coerce::<T1, Msb0>())
-		{
-			this.sp_eq(that)
+		if let Some(that) = rhs.coerce::<T1, O1>() {
+			self.sp_eq(that)
 		}
 		else {
 			self.len() == rhs.len()
