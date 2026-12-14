@@ -126,3 +126,68 @@ fn index_mut_usize() {
 	let bits = bits![mut 0, 1, 0, 0, 1];
 	10.index_mut(bits);
 }
+
+/// Every head offset on both sides, lengths across element boundaries and a
+/// shorter right side: the word-at-a-time paths against a bit at a time.
+macro_rules! bitop_exhaustive {
+	($($name:ident: $t:ty, $o:ty);+ $(;)?) => { $(
+		#[test]
+		fn $name() {
+			let bits = <$t>::BITS as usize;
+			for _ in 0 .. 4 {
+				let (a, b) = (random::<[$t; 4]>(), random::<[$t; 4]>());
+				for ah in 0 .. bits {
+					for bh in 0 .. bits {
+						for len in [0, 1, bits - 1, bits, bits + 1, 2 * bits + 3] {
+							for blen in [len, len.saturating_sub(3)] {
+								let ops: [(fn(bool, bool) -> bool, u8); 3] =
+									[(|x, y| x & y, 0), (|x, y| x | y, 1), (|x, y| x ^ y, 2)];
+								for (f, which) in ops {
+									let mut got = a;
+									let mut want = a;
+									let this = &mut got.view_bits_mut::<$o>()[ah .. ah + len];
+									let that = &b.view_bits::<$o>()[bh .. bh + blen];
+									match which {
+										0 => *this &= that,
+										1 => *this |= that,
+										_ => *this ^= that,
+									}
+									let wv = want.view_bits_mut::<$o>();
+									for i in 0 .. len {
+										let y = i < blen && that[i];
+										let x = wv[ah + i];
+										wv.set(ah + i, f(x, y));
+									}
+									assert_eq!(got, want, "ah {} bh {} len {} blen {} op {}",
+										ah, bh, len, blen, which);
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	)+ };
+}
+
+bitop_exhaustive! {
+	bitop_u8_lsb0: u8, Lsb0;
+	bitop_u8_msb0: u8, Msb0;
+	bitop_u16_lsb0: u16, Lsb0;
+	bitop_u32_lsb0: u32, Lsb0;
+	bitop_u32_msb0: u32, Msb0;
+	bitop_u64_lsb0: u64, Lsb0;
+}
+
+#[test]
+fn bitarray_bitops() {
+	let (a, b) = (random::<[u32; 2]>(), random::<[u32; 2]>());
+	let (x, y) = (BitArray::<_, Lsb0>::new(a), BitArray::<_, Lsb0>::new(b));
+	assert_eq!((x | y).into_inner(), [a[0] | b[0], a[1] | b[1]]);
+	assert_eq!((x & y).into_inner(), [a[0] & b[0], a[1] & b[1]]);
+	assert_eq!((x ^ &y).into_inner(), [a[0] ^ b[0], a[1] ^ b[1]]);
+
+	let mut z = x;
+	z |= y.as_bitslice();
+	assert_eq!(z.into_inner(), [a[0] | b[0], a[1] | b[1]]);
+}

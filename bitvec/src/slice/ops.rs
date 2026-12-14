@@ -24,11 +24,7 @@ use super::{
 };
 use crate::{
 	domain::Domain,
-	order::{
-		BitOrder,
-		Lsb0,
-		Msb0,
-	},
+	order::BitOrder,
 	store::BitStore,
 };
 
@@ -42,15 +38,8 @@ where
 	#[inline]
 	#[doc = include_str!("../../doc/slice/bitop_assign.md")]
 	fn bitand_assign(&mut self, rhs: &BitSlice<T2, O2>) {
-		if let (Some(this), Some(that)) =
-			(self.coerce_mut::<T1, Lsb0>(), rhs.coerce::<T1, Lsb0>())
-		{
-			return this.sp_bitop_assign(that, BitAnd::bitand, BitAnd::bitand);
-		}
-		if let (Some(this), Some(that)) =
-			(self.coerce_mut::<T1, Msb0>(), rhs.coerce::<T1, Msb0>())
-		{
-			return this.sp_bitop_assign(that, BitAnd::bitand, BitAnd::bitand);
+		if let Some(that) = rhs.coerce::<T1, O1>() {
+			return self.sp_bitop_assign(that, BitAnd::bitand);
 		}
 		for (this, that) in self.as_mut_bitptr_range().zip(rhs.as_bitptr_range())
 		{
@@ -74,15 +63,8 @@ where
 	#[inline]
 	#[doc = include_str!("../../doc/slice/bitop_assign.md")]
 	fn bitor_assign(&mut self, rhs: &BitSlice<T2, O2>) {
-		if let (Some(this), Some(that)) =
-			(self.coerce_mut::<T1, Lsb0>(), rhs.coerce::<T1, Lsb0>())
-		{
-			return this.sp_bitop_assign(that, BitOr::bitor, BitOr::bitor);
-		}
-		if let (Some(this), Some(that)) =
-			(self.coerce_mut::<T1, Msb0>(), rhs.coerce::<T1, Msb0>())
-		{
-			return this.sp_bitop_assign(that, BitOr::bitor, BitOr::bitor);
+		if let Some(that) = rhs.coerce::<T1, O1>() {
+			return self.sp_bitop_assign(that, BitOr::bitor);
 		}
 		for (this, that) in self.as_mut_bitptr_range().zip(rhs.as_bitptr_range())
 		{
@@ -103,15 +85,8 @@ where
 	#[inline]
 	#[doc = include_str!("../../doc/slice/bitop_assign.md")]
 	fn bitxor_assign(&mut self, rhs: &BitSlice<T2, O2>) {
-		if let (Some(this), Some(that)) =
-			(self.coerce_mut::<T1, Lsb0>(), rhs.coerce::<T1, Lsb0>())
-		{
-			return this.sp_bitop_assign(that, BitXor::bitxor, BitXor::bitxor);
-		}
-		if let (Some(this), Some(that)) =
-			(self.coerce_mut::<T1, Msb0>(), rhs.coerce::<T1, Msb0>())
-		{
-			return this.sp_bitop_assign(that, BitXor::bitxor, BitXor::bitxor);
+		if let Some(that) = rhs.coerce::<T1, O1>() {
+			return self.sp_bitop_assign(that, BitXor::bitxor);
 		}
 		for (this, that) in self.as_mut_bitptr_range().zip(rhs.as_bitptr_range())
 		{

@@ -15,6 +15,11 @@ use core::ops::{
 };
 
 use super::BitArray;
+#[cfg(feature = "alloc")]
+use crate::{
+	boxed::BitBox,
+	vec::BitVec,
+};
 use crate::{
 	order::BitOrder,
 	slice::BitSlice,
@@ -50,7 +55,7 @@ impl<A, O, Rhs> BitAnd<Rhs> for BitArray<A, O>
 where
 	A: BitViewSized,
 	O: BitOrder,
-	BitSlice<A::Store, O>: BitAndAssign<Rhs>,
+	Self: BitAndAssign<Rhs>,
 {
 	type Output = Self;
 
@@ -58,18 +63,6 @@ where
 	fn bitand(mut self, rhs: Rhs) -> Self::Output {
 		self &= rhs;
 		self
-	}
-}
-
-impl<A, O, Rhs> BitAndAssign<Rhs> for BitArray<A, O>
-where
-	A: BitViewSized,
-	O: BitOrder,
-	BitSlice<A::Store, O>: BitAndAssign<Rhs>,
-{
-	#[inline]
-	fn bitand_assign(&mut self, rhs: Rhs) {
-		*self.as_mut_bitslice() &= rhs;
 	}
 }
 
@@ -101,7 +94,7 @@ impl<A, O, Rhs> BitOr<Rhs> for BitArray<A, O>
 where
 	A: BitViewSized,
 	O: BitOrder,
-	BitSlice<A::Store, O>: BitOrAssign<Rhs>,
+	Self: BitOrAssign<Rhs>,
 {
 	type Output = Self;
 
@@ -109,18 +102,6 @@ where
 	fn bitor(mut self, rhs: Rhs) -> Self::Output {
 		self |= rhs;
 		self
-	}
-}
-
-impl<A, O, Rhs> BitOrAssign<Rhs> for BitArray<A, O>
-where
-	A: BitViewSized,
-	O: BitOrder,
-	BitSlice<A::Store, O>: BitOrAssign<Rhs>,
-{
-	#[inline]
-	fn bitor_assign(&mut self, rhs: Rhs) {
-		*self.as_mut_bitslice() |= rhs;
 	}
 }
 
@@ -152,7 +133,7 @@ impl<A, O, Rhs> BitXor<Rhs> for BitArray<A, O>
 where
 	A: BitViewSized,
 	O: BitOrder,
-	BitSlice<A::Store, O>: BitXorAssign<Rhs>,
+	Self: BitXorAssign<Rhs>,
 {
 	type Output = Self;
 
@@ -160,18 +141,6 @@ where
 	fn bitxor(mut self, rhs: Rhs) -> Self::Output {
 		self ^= rhs;
 		self
-	}
-}
-
-impl<A, O, Rhs> BitXorAssign<Rhs> for BitArray<A, O>
-where
-	A: BitViewSized,
-	O: BitOrder,
-	BitSlice<A::Store, O>: BitXorAssign<Rhs>,
-{
-	#[inline]
-	fn bitxor_assign(&mut self, rhs: Rhs) {
-		*self.as_mut_bitslice() ^= rhs;
 	}
 }
 
@@ -239,4 +208,105 @@ where
 		}
 		self
 	}
+}
+
+/// `BitArray` op-assigns: with another bit-array of its type, a memory element
+/// at a time - the two have the same elements, all of them whole - and with
+/// anything else a bit-slice takes, through the bit-slice.
+macro_rules! bitop_assign {
+	($($OpAssign:ident $op_assign:ident: |$a:ident, $b:ident| $op:expr);+ $(;)?) => { $(
+		impl<A, O> $OpAssign<&BitArray<A, O>> for BitArray<A, O>
+		where
+			A: BitViewSized,
+			O: BitOrder,
+		{
+			#[inline]
+			fn $op_assign(&mut self, rhs: &Self) {
+				for (elem, other) in
+					self.as_raw_mut_slice().iter_mut().zip(rhs.as_raw_slice())
+				{
+					let ($a, $b) = (elem.load_value(), other.load_value());
+					elem.store_value($op);
+				}
+			}
+		}
+
+		impl<A, O> $OpAssign<BitArray<A, O>> for BitArray<A, O>
+		where
+			A: BitViewSized,
+			O: BitOrder,
+		{
+			#[inline]
+			fn $op_assign(&mut self, rhs: Self) {
+				self.$op_assign(&rhs);
+			}
+		}
+
+		impl<A, O, T, O2> $OpAssign<&BitSlice<T, O2>> for BitArray<A, O>
+		where
+			A: BitViewSized,
+			O: BitOrder,
+			T: BitStore,
+			O2: BitOrder,
+		{
+			#[inline]
+			fn $op_assign(&mut self, rhs: &BitSlice<T, O2>) {
+				self.as_mut_bitslice().$op_assign(rhs);
+			}
+		}
+
+		#[cfg(feature = "alloc")]
+		impl<A, O> $OpAssign<BitVec<A::Store, O>> for BitArray<A, O>
+		where
+			A: BitViewSized,
+			O: BitOrder,
+		{
+			#[inline]
+			fn $op_assign(&mut self, rhs: BitVec<A::Store, O>) {
+				self.as_mut_bitslice().$op_assign(rhs.as_bitslice());
+			}
+		}
+
+		#[cfg(feature = "alloc")]
+		impl<A, O> $OpAssign<&BitVec<A::Store, O>> for BitArray<A, O>
+		where
+			A: BitViewSized,
+			O: BitOrder,
+		{
+			#[inline]
+			fn $op_assign(&mut self, rhs: &BitVec<A::Store, O>) {
+				self.as_mut_bitslice().$op_assign(rhs.as_bitslice());
+			}
+		}
+
+		#[cfg(feature = "alloc")]
+		impl<A, O> $OpAssign<BitBox<A::Store, O>> for BitArray<A, O>
+		where
+			A: BitViewSized,
+			O: BitOrder,
+		{
+			#[inline]
+			fn $op_assign(&mut self, rhs: BitBox<A::Store, O>) {
+				self.as_mut_bitslice().$op_assign(rhs.as_bitslice());
+			}
+		}
+
+		#[cfg(feature = "alloc")]
+		impl<A, O> $OpAssign<&BitBox<A::Store, O>> for BitArray<A, O>
+		where
+			A: BitViewSized,
+			O: BitOrder,
+		{
+			#[inline]
+			fn $op_assign(&mut self, rhs: &BitBox<A::Store, O>) {
+				self.as_mut_bitslice().$op_assign(rhs.as_bitslice());
+			}
+		}
+	)+ };
+}
+
+bitop_assign! {
+	BitAndAssign bitand_assign: |a, b| a & b;
+	BitOrAssign bitor_assign: |a, b| a | b;
+	BitXorAssign bitxor_assign: |a, b| a ^ b;
 }
