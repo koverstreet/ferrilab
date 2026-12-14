@@ -376,6 +376,34 @@ where
 		(elem & O::mask(head, end).into_inner(), head.into_inner(), n)
 	}
 
+	/// `first_one_from()` in an ordering whose bit numbers are counts of
+	/// zeros: `skip` shifts an element past its first `off` bits, and `first`
+	/// counts to the first set bit left. A set bit past the end comes after
+	/// every one before it, so the end bounds the answer and needs no mask.
+	#[inline]
+	pub(crate) fn sp_first_one_from(
+		&self,
+		from: usize,
+		skip: impl Fn(T::Mem, u32) -> T::Mem,
+		first: impl Fn(T::Mem) -> u32,
+	) -> Option<usize> {
+		let span = self.as_bitspan();
+		let bits = mem::bits_of::<T::Mem>();
+		let head = span.head().into_inner() as usize;
+		let end = head + self.len();
+		let mut pos = head + from;
+		while pos < end {
+			let elem = unsafe { &*span.address().add(pos / bits).to_const() };
+			let v = skip(elem.load_value(), (pos % bits) as u32);
+			if v != <T::Mem as Integral>::ZERO {
+				let i = pos + first(v) as usize;
+				return (i < end).then(|| i - head);
+			}
+			pos = (pos / bits + 1) * bits;
+		}
+		None
+	}
+
 	/// The last element under a non-empty `self`, as `sp_front_elem()` has the
 	/// first.
 	#[inline]

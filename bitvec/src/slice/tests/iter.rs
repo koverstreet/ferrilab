@@ -768,3 +768,45 @@ fn trait_impls() {
 		FusedIterator
 	);
 }
+
+/// `first_one_from` at every start, every head offset, against re-slicing.
+macro_rules! first_one_from_exhaustive {
+	($($name:ident: $t:ty, $o:ty);+ $(;)?) => { $(
+		#[test]
+		fn $name() {
+			let bits = <$t>::BITS as usize;
+			for density in [0, 1, 4] {
+				let mut words = [0 as $t; 4];
+				for w in &mut words {
+					*w = rand::random::<$t>();
+					for _ in 0 .. density {
+						*w &= rand::random::<$t>();
+					}
+				}
+				for head in 0 .. bits {
+					for len in [0, 1, bits - 1, bits, bits + 1, 2 * bits + 3] {
+						let slice = &words.view_bits::<$o>()[head .. head + len];
+						for from in 0 ..= len + 1 {
+							let want = slice
+								.get(from ..)
+								.and_then(|s| s.first_one())
+								.map(|i| from + i);
+							assert_eq!(slice.first_one_from(from), want,
+								"head {} len {} from {}", head, len, from);
+						}
+					}
+				}
+			}
+		}
+	)+ };
+}
+
+first_one_from_exhaustive! {
+	first_one_from_u8_lsb0: u8, Lsb0;
+	first_one_from_u8_msb0: u8, Msb0;
+	first_one_from_u16_lsb0: u16, Lsb0;
+	first_one_from_u32_msb0: u32, Msb0;
+	first_one_from_u64_lsb0: u64, Lsb0;
+	first_one_from_u64_msb0: u64, Msb0;
+	first_one_from_u8_hilo: u8, crate::order::HiLo;
+}

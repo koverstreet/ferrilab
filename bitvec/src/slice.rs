@@ -1212,6 +1212,38 @@ where
 		self.iter_ones().next()
 	}
 
+	/// Finds the index of the first bit set to `1` at or after `from`.
+	///
+	/// As `self[from ..].first_one()`, without the bit-slice: in `Lsb0` and
+	/// `Msb0`, each element from the one `from` is in is loaded and shifted
+	/// past the bits before it, and the first set bit is a count of zeros.
+	///
+	/// ## Examples
+	///
+	/// ```rust
+	/// use bitvec::prelude::*;
+	///
+	/// let bits = bits![0, 1, 0, 0, 1];
+	/// assert_eq!(bits.first_one_from(0), Some(1));
+	/// assert_eq!(bits.first_one_from(2), Some(4));
+	/// assert_eq!(bits.first_one_from(5), None);
+	/// ```
+	#[inline]
+	pub fn first_one_from(&self, from: usize) -> Option<usize> {
+		if from >= self.len() {
+			return None;
+		}
+		if self.coerce::<T, Lsb0>().is_some() {
+			self.sp_first_one_from(from, |v, off| v >> off, |v| v.trailing_zeros())
+		}
+		else if self.coerce::<T, Msb0>().is_some() {
+			self.sp_first_one_from(from, |v, off| v << off, |v| v.leading_zeros())
+		}
+		else {
+			self[from ..].first_one().map(|i| from + i)
+		}
+	}
+
 	/// Finds the index of the first bit in the bit-slice cleared to `0`.
 	///
 	/// Returns `None` if there is no `false` bit in the bit-slice.
