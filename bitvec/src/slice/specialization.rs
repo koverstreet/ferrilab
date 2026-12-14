@@ -12,6 +12,10 @@ use crate::{
 	devel as dvl,
 	domain::Domain,
 	field::BitField,
+	index::{
+		BitEnd,
+		BitIdx,
+	},
 	mem,
 	order::{
 		BitOrder,
@@ -31,12 +35,6 @@ const WORD_BITS: usize = mem::bits_of::<usize>();
 fn has_zero<T>(val: T, mask: T) -> bool
 where T: Integral {
 	val | !mask != !T::ZERO
-}
-
-/// Tests whether the masked portion of an integer has a `1` bit in it.
-fn has_one<T>(val: T, mask: T) -> bool
-where T: Integral {
-	val & mask != T::ZERO
 }
 
 impl<T, O> BitSlice<T, O>
@@ -354,5 +352,39 @@ where
 			},
 			_ => unreachable!("the same head and length make the same domain"),
 		}
+	}
+}
+
+impl<T, O> BitSlice<T, O>
+where
+	T: BitStore,
+	O: BitOrder,
+{
+	/// The first element under a non-empty `self`: its value masked to the
+	/// bits of `self` in it, the index within it of the first of them, and how
+	/// many there are.
+	#[inline]
+	pub(crate) fn sp_front_elem(&self) -> (T::Mem, u8, usize) {
+		let span = self.as_bitspan();
+		let head = span.head();
+		let n = (mem::bits_of::<T::Mem>() - head.into_inner() as usize)
+			.min(self.len());
+		let end = unsafe { BitEnd::new_unchecked(head.into_inner() + n as u8) };
+		let elem = unsafe { &*span.address().to_const() }.load_value();
+		(elem & O::mask(head, end).into_inner(), head.into_inner(), n)
+	}
+
+	/// The last element under a non-empty `self`, as `sp_front_elem()` has the
+	/// first.
+	#[inline]
+	pub(crate) fn sp_back_elem(&self) -> (T::Mem, u8, usize) {
+		let span = self.as_bitspan();
+		let tail = span.tail();
+		let n = (tail.into_inner() as usize).min(self.len());
+		let start = tail.into_inner() - n as u8;
+		let addr = unsafe { span.address().add(span.elements() - 1) };
+		let elem = unsafe { &*addr.to_const() }.load_value();
+		let mask = O::mask(unsafe { BitIdx::new_unchecked(start) }, tail);
+		(elem & mask.into_inner(), start, n)
 	}
 }

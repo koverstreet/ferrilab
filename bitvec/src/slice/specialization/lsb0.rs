@@ -7,7 +7,6 @@ use wyz::{
 };
 
 use super::{
-	has_one,
 	has_zero,
 	WORD_BITS,
 };
@@ -61,96 +60,6 @@ where T: BitStore
 		for (from, to) in from.zip(to).bidi(rev) {
 			let value = (*from).load_le::<usize>();
 			(*to).store_le::<usize>(value);
-		}
-	}
-
-	/// Seeks the index of the first `1` bit in the bit-slice.
-	pub(crate) fn sp_first_one(&self) -> Option<usize> {
-		let mut accum = 0;
-
-		match self.domain() {
-			| Domain::Enclave(elem) => {
-				let val = elem.load_value();
-				if has_one(val, elem.mask().into_inner()) {
-					accum += val.trailing_zeros() as usize
-						- elem.head().into_inner() as usize;
-					return Some(accum);
-				}
-				None
-			},
-			| Domain::Region { head, body, tail } => {
-				if let Some(elem) = head {
-					let val = elem.load_value();
-					accum += val.trailing_zeros() as usize
-						- elem.head().into_inner() as usize;
-					if has_one(val, elem.mask().into_inner()) {
-						return Some(accum);
-					}
-				}
-
-				for val in body.iter().map(BitStore::load_value) {
-					accum += val.trailing_zeros() as usize;
-					if has_one(val, !<T::Mem as Integral>::ZERO) {
-						return Some(accum);
-					}
-				}
-
-				if let Some(elem) = tail {
-					let val = elem.load_value();
-					if has_one(val, elem.mask().into_inner()) {
-						accum += val.trailing_zeros() as usize;
-						return Some(accum);
-					}
-				}
-
-				None
-			},
-		}
-	}
-
-	/// Seeks the index of the last `1` bit in the bit-slice.
-	pub(crate) fn sp_last_one(&self) -> Option<usize> {
-		let mut out = self.len();
-
-		match self.domain() {
-			| Domain::Enclave(elem) => {
-				let val = elem.load_value();
-				let dead_bits =
-					bits_of::<T::Mem>() - elem.tail().into_inner() as usize;
-				if has_one(val, elem.mask().into_inner()) {
-					out -= val.leading_zeros() as usize - dead_bits;
-					return Some(out - 1);
-				}
-				None
-			},
-			| Domain::Region { head, body, tail } => {
-				if let Some(elem) = tail {
-					let val = elem.load_value();
-					let dead_bits =
-						bits_of::<T::Mem>() - elem.tail().into_inner() as usize;
-					out -= val.leading_zeros() as usize - dead_bits;
-					if has_one(val, elem.mask().into_inner()) {
-						return Some(out - 1);
-					}
-				}
-
-				for val in body.iter().map(BitStore::load_value).rev() {
-					out -= val.leading_zeros() as usize;
-					if has_one(val, !<T::Mem as Integral>::ZERO) {
-						return Some(out - 1);
-					}
-				}
-
-				if let Some(elem) = head {
-					let val = elem.load_value();
-					if has_one(val, elem.mask().into_inner()) {
-						out -= val.leading_zeros() as usize;
-						return Some(out - 1);
-					}
-				}
-
-				None
-			},
 		}
 	}
 

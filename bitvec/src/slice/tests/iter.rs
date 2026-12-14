@@ -663,6 +663,73 @@ fn iter_ones() {
 	assert!(ones.next().is_none());
 }
 
+/// `iter_ones` from the front, the back and both alternately, every head
+/// offset, against a bit at a time.
+macro_rules! iter_ones_exhaustive {
+	($($name:ident: $t:ty, $o:ty);+ $(;)?) => { $(
+		#[test]
+		fn $name() {
+			let bits = <$t>::BITS as usize;
+			for density in [0, 1, 4, 8] {
+				let mut words = rand::random::<[$t; 4]>();
+				for _ in 0 .. density {
+					for w in &mut words {
+						*w &= rand::random::<$t>();
+					}
+				}
+				for head in 0 .. bits {
+					for len in [0, 1, bits - 1, bits, bits + 1, 2 * bits + 3] {
+						let slice = &words.view_bits::<$o>()[head .. head + len];
+						let want = slice
+							.iter()
+							.by_vals()
+							.enumerate()
+							.filter_map(|(i, b)| b.then_some(i))
+							.collect::<Vec<_>>();
+
+						let fwd = slice.iter_ones().collect::<Vec<_>>();
+						assert_eq!(fwd, want, "fwd head {} len {}", head, len);
+
+						let mut back = slice.iter_ones().rev().collect::<Vec<_>>();
+						back.reverse();
+						assert_eq!(back, want, "back head {} len {}", head, len);
+
+						let mut ones = slice.iter_ones();
+						let (mut front, mut rear) = (Vec::new(), Vec::new());
+						loop {
+							match ones.next() {
+								Some(i) => front.push(i),
+								None => break,
+							}
+							match ones.next_back() {
+								Some(i) => rear.push(i),
+								None => break,
+							}
+						}
+						rear.reverse();
+						front.extend(rear);
+						assert_eq!(front, want, "mixed head {} len {}", head, len);
+
+						assert_eq!(slice.first_one(), want.first().copied());
+						assert_eq!(slice.last_one(), want.last().copied());
+					}
+				}
+			}
+		}
+	)+ };
+}
+
+iter_ones_exhaustive! {
+	iter_ones_u8_lsb0: u8, Lsb0;
+	iter_ones_u8_msb0: u8, Msb0;
+	iter_ones_u16_lsb0: u16, Lsb0;
+	iter_ones_u32_lsb0: u32, Lsb0;
+	iter_ones_u32_msb0: u32, Msb0;
+	iter_ones_u64_lsb0: u64, Lsb0;
+	iter_ones_u64_msb0: u64, Msb0;
+	iter_ones_u8_hilo: u8, crate::order::HiLo;
+}
+
 #[test]
 fn iter_zeros() {
 	use crate::order::HiLo;

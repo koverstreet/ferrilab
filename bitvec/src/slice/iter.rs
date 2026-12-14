@@ -24,7 +24,10 @@ use super::{
 	BitSlice,
 	BitSliceIndex,
 };
+use funty::Integral;
+
 use crate::{
+	mem::bits_of,
 	order::{
 		BitOrder,
 		Lsb0,
@@ -2152,17 +2155,94 @@ where
 
 	#[inline]
 	fn next(&mut self) -> Option<Self::Item> {
-		let pos = if let Some(bits) = self.inner.coerce::<T, Lsb0>() {
-			bits.sp_first_one()
+		if self.inner.coerce::<T, Lsb0>().is_some() {
+			self.next_by_elems(|v| v.trailing_zeros())
 		}
-		else if let Some(bits) = self.inner.coerce::<T, Msb0>() {
-			bits.sp_first_one()
+		else if self.inner.coerce::<T, Msb0>().is_some() {
+			self.next_by_elems(|v| v.leading_zeros())
 		}
 		else {
-			self.inner.iter().by_vals().position(|b| b)
-		};
+			self.next_by_bits()
+		}
+	}
+}
 
-		match pos {
+impl<T, O> DoubleEndedIterator for IterOnes<'_, T, O>
+where
+	T: BitStore,
+	O: BitOrder,
+{
+	#[inline]
+	fn next_back(&mut self) -> Option<Self::Item> {
+		let bits = bits_of::<T::Mem>() as u32;
+		if self.inner.coerce::<T, Lsb0>().is_some() {
+			self.next_back_by_elems(|v| bits - 1 - v.leading_zeros())
+		}
+		else if self.inner.coerce::<T, Msb0>().is_some() {
+			self.next_back_by_elems(|v| bits - 1 - v.trailing_zeros())
+		}
+		else {
+			self.next_back_by_bits()
+		}
+	}
+}
+
+impl<T, O> IterOnes<'_, T, O>
+where
+	T: BitStore,
+	O: BitOrder,
+{
+	/// An element at a time, as its own integer: a set bit is found by
+	/// counting zeros, and an element with none is passed over whole. `first`
+	/// gives the index within an element of its first set bit.
+	#[inline]
+	fn next_by_elems(&mut self, first: impl Fn(T::Mem) -> u32) -> Option<usize> {
+		while !self.inner.is_empty() {
+			let (v, head, n) = self.inner.sp_front_elem();
+			let found = v != <T::Mem as Integral>::ZERO;
+			let skip = if found {
+				(first(v) - head as u32) as usize + 1
+			}
+			else {
+				n
+			};
+			let (_, rest) = unsafe { self.inner.split_at_unchecked(skip) };
+			self.inner = rest;
+			self.front += skip;
+			if found {
+				return Some(self.front - 1);
+			}
+		}
+		*self = Default::default();
+		None
+	}
+
+	/// As `next_by_elems()`, from the last element; `last` gives the index
+	/// within an element of its last set bit.
+	#[inline]
+	fn next_back_by_elems(
+		&mut self,
+		last: impl Fn(T::Mem) -> u32,
+	) -> Option<usize> {
+		while !self.inner.is_empty() {
+			let (v, start, n) = self.inner.sp_back_elem();
+			let len = self.inner.len();
+			if v != <T::Mem as Integral>::ZERO {
+				let i = len - n + (last(v) - start as u32) as usize;
+				let (rest, _) = unsafe { self.inner.split_at_unchecked(i) };
+				self.inner = rest;
+				return Some(self.front + i);
+			}
+			let (rest, _) = unsafe { self.inner.split_at_unchecked(len - n) };
+			self.inner = rest;
+		}
+		*self = Default::default();
+		None
+	}
+
+	/// `next()` for an ordering without a known bit arithmetic.
+	fn next_by_bits(&mut self) -> Option<usize> {
+		match self.inner.iter().by_vals().position(|b| b) {
 			| Some(n) => {
 				//  Split at the index *past* the discovered bit. This is always
 				//  safe, as `split_at(len)` produces `(self, [])`.
@@ -2179,26 +2259,10 @@ where
 			},
 		}
 	}
-}
 
-impl<T, O> DoubleEndedIterator for IterOnes<'_, T, O>
-where
-	T: BitStore,
-	O: BitOrder,
-{
-	#[inline]
-	fn next_back(&mut self) -> Option<Self::Item> {
-		let pos = if let Some(bits) = self.inner.coerce::<T, Lsb0>() {
-			bits.sp_last_one()
-		}
-		else if let Some(bits) = self.inner.coerce::<T, Msb0>() {
-			bits.sp_last_one()
-		}
-		else {
-			self.inner.iter().by_vals().rposition(|b| b)
-		};
-
-		match pos {
+	/// `next_back()` for an ordering without a known bit arithmetic.
+	fn next_back_by_bits(&mut self) -> Option<usize> {
+		match self.inner.iter().by_vals().rposition(|b| b) {
 			| Some(n) => {
 				let (rest, _) = unsafe { self.inner.split_at_unchecked(n) };
 				self.inner = rest;
