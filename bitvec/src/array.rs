@@ -176,5 +176,28 @@ where
 	}
 }
 
+impl<T, O, const N: usize> BitArray<[T; N], O>
+where
+	T: BitStore,
+	O: BitOrder,
+{
+	/// Its elements' values, as a bit-array of plain integers: what one whose
+	/// elements are atomic holds now, loaded an element at a time.
+	///
+	/// ## Examples
+	///
+	/// ```rust
+	/// use bitvec::prelude::*;
+	/// use core::sync::atomic::AtomicU8;
+	///
+	/// let bits = BitArray::<[AtomicU8; 2]>::new([AtomicU8::new(5), AtomicU8::new(1)]);
+	/// assert_eq!(bits.load_values().into_inner(), [5u8, 1]);
+	/// ```
+	#[inline]
+	pub fn load_values(&self) -> BitArray<[T::Mem; N], O> {
+		BitArray::new(core::array::from_fn(|i| self.data[i].load_value()))
+	}
+}
+
 /// A bit-array's memory element, as its integer.
 type Mem<A> = <<A as BitView>::Store as BitStore>::Mem;
