@@ -23,6 +23,11 @@ use core::{
 use tap::TryConv;
 
 use super::BitArray;
+#[cfg(feature = "alloc")]
+use crate::{
+	boxed::BitBox,
+	vec::BitVec,
+};
 use crate::{
 	index::BitIdx,
 	mem,
@@ -106,18 +111,47 @@ where
 	}
 }
 
-#[cfg(not(tarpaulin_include))]
-impl<A, O, Rhs> PartialEq<Rhs> for BitArray<A, O>
+/// With another bit-array of its type, a memory element at a time: the two
+/// have the same elements, all of them whole.
+impl<A, O> PartialEq for BitArray<A, O>
 where
 	A: BitViewSized,
 	O: BitOrder,
-	Rhs: ?Sized,
-	BitSlice<A::Store, O>: PartialEq<Rhs>,
 {
 	#[inline]
-	fn eq(&self, other: &Rhs) -> bool {
-		self.as_bitslice() == other
+	fn eq(&self, other: &Self) -> bool {
+		self.as_raw_slice()
+			.iter()
+			.zip(other.as_raw_slice())
+			.all(|(a, b)| a.load_value() == b.load_value())
 	}
+}
+
+/// With anything else a bit-slice compares with, through the bit-slice.
+macro_rules! eq_through_slice {
+	($($(#[$attr:meta])* $Rhs:ty),+ $(,)?) => { $(
+		$(#[$attr])*
+		impl<A, O, T, O2> PartialEq<$Rhs> for BitArray<A, O>
+		where
+			A: BitViewSized,
+			O: BitOrder,
+			T: BitStore,
+			O2: BitOrder,
+		{
+			#[inline]
+			fn eq(&self, other: &$Rhs) -> bool {
+				self.as_bitslice() == other
+			}
+		}
+	)+ };
+}
+
+eq_through_slice! {
+	BitSlice<T, O2>,
+	&BitSlice<T, O2>,
+	&mut BitSlice<T, O2>,
+	#[cfg(feature = "alloc")] BitVec<T, O2>,
+	#[cfg(feature = "alloc")] BitBox<T, O2>,
 }
 
 #[cfg(not(tarpaulin_include))]
@@ -139,6 +173,7 @@ where
 	A: BitViewSized,
 	O: BitOrder,
 	Rhs: ?Sized,
+	Self: PartialEq<Rhs>,
 	BitSlice<A::Store, O>: PartialOrd<Rhs>,
 {
 	#[inline]
