@@ -120,7 +120,9 @@ where
 			this.sp_bitop_shifted(that, &op);
 		}
 
-		map_domain(&mut self[n ..], |v| op(v, <T::Mem as Integral>::ZERO));
+		if n < self.len() {
+			map_domain(&mut self[n ..], |v| op(v, <T::Mem as Integral>::ZERO));
+		}
 	}
 
 	/// `sp_bitop_assign()` where the two start at different bits of their
